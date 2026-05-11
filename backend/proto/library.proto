@@ -1,0 +1,207 @@
+syntax = "proto3";
+
+package library;
+
+option py_generic_services = true;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Common
+// ─────────────────────────────────────────────────────────────────────────────
+
+message Empty {}
+
+message PaginationParams {
+  int32 skip  = 1;
+  int32 limit = 2;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Book messages
+// ─────────────────────────────────────────────────────────────────────────────
+
+message Book {
+  int32  id               = 1;
+  string title            = 2;
+  string author           = 3;
+  string isbn             = 4;  // optional
+  string genre            = 5;  // optional
+  int32  published_year   = 6;  // optional
+  int32  total_copies     = 7;
+  int32  available_copies = 8;
+  bool   is_deleted       = 9;
+  string created_at       = 10;
+  string updated_at       = 11;
+}
+
+message CreateBookRequest {
+  string title          = 1;
+  string author         = 2;
+  string isbn           = 3;
+  string genre          = 4;
+  int32  published_year = 5;
+  int32  total_copies   = 6;
+}
+
+message UpdateBookRequest {
+  int32  id             = 1;
+  string title          = 2;
+  string author         = 3;
+  string isbn           = 4;
+  string genre          = 5;
+  int32  published_year = 6;
+  int32  total_copies   = 7;
+}
+
+message GetBookRequest {
+  int32 id = 1;
+}
+
+message DeleteBookRequest {
+  int32 id = 1;
+}
+
+message ListBooksRequest {
+  PaginationParams pagination = 1;
+  string           search     = 2;  // searches title, author, isbn
+}
+
+message ListBooksResponse {
+  repeated Book items = 1;
+  int32         total = 2;
+  int32         skip  = 3;
+  int32         limit = 4;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Member messages
+// ─────────────────────────────────────────────────────────────────────────────
+
+message Member {
+  int32  id         = 1;
+  string name       = 2;
+  string email      = 3;
+  string phone      = 4;  // optional
+  string address    = 5;  // optional
+  bool   is_active  = 6;
+  bool   is_deleted = 7;
+  string created_at = 8;
+  string updated_at = 9;
+}
+
+message CreateMemberRequest {
+  string name    = 1;
+  string email   = 2;
+  string phone   = 3;
+  string address = 4;
+}
+
+message UpdateMemberRequest {
+  int32  id        = 1;
+  string name      = 2;
+  string email     = 3;
+  string phone     = 4;
+  string address   = 5;
+  bool   is_active = 6;
+}
+
+message GetMemberRequest {
+  int32 id = 1;
+}
+
+message DeleteMemberRequest {
+  int32 id = 1;
+}
+
+message ListMembersRequest {
+  PaginationParams pagination = 1;
+  string           search     = 2;  // searches name, email
+}
+
+message ListMembersResponse {
+  repeated Member items = 1;
+  int32           total = 2;
+  int32           skip  = 3;
+  int32           limit = 4;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Borrowing messages
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum BorrowStatus {
+  BORROW_STATUS_UNSPECIFIED = 0;
+  BORROW_STATUS_ACTIVE      = 1;
+  BORROW_STATUS_RETURNED    = 2;
+  BORROW_STATUS_OVERDUE     = 3;
+}
+
+message BorrowingRecord {
+  int32       id          = 1;
+  int32       book_id     = 2;
+  int32       member_id   = 3;
+  string      borrowed_at = 4;
+  string      due_date    = 5;
+  string      returned_at = 6;  // empty if not returned
+  BorrowStatus status     = 7;
+  string      fine_amount = 8;  // decimal as string, e.g. "1.50"
+  Book        book        = 9;
+  Member      member      = 10;
+  string      created_at  = 11;
+  string      updated_at  = 12;
+}
+
+message BorrowBookRequest {
+  int32 book_id   = 1;
+  int32 member_id = 2;
+}
+
+message ReturnBookRequest {
+  int32 borrowing_id = 1;
+}
+
+message GetBorrowingRequest {
+  int32 id = 1;
+}
+
+message ListBorrowingsRequest {
+  PaginationParams pagination = 1;
+  BorrowStatus     status     = 2;
+  int32            member_id  = 3;
+  int32            book_id    = 4;
+}
+
+message ListBorrowingsResponse {
+  repeated BorrowingRecord items = 1;
+  int32                    total = 2;
+  int32                    skip  = 3;
+  int32                    limit = 4;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Service definitions
+// ─────────────────────────────────────────────────────────────────────────────
+
+service BookService {
+  rpc ListBooks   (ListBooksRequest)   returns (ListBooksResponse);
+  rpc GetBook     (GetBookRequest)     returns (Book);
+  rpc CreateBook  (CreateBookRequest)  returns (Book);
+  rpc UpdateBook  (UpdateBookRequest)  returns (Book);
+  rpc DeleteBook  (DeleteBookRequest)  returns (Empty);
+}
+
+service MemberService {
+  rpc ListMembers         (ListMembersRequest)    returns (ListMembersResponse);
+  rpc GetMember           (GetMemberRequest)      returns (Member);
+  rpc CreateMember        (CreateMemberRequest)   returns (Member);
+  rpc UpdateMember        (UpdateMemberRequest)   returns (Member);
+  rpc DeleteMember        (DeleteMemberRequest)   returns (Empty);
+  rpc GetMemberBorrowings (ListBorrowingsRequest) returns (ListBorrowingsResponse);
+}
+
+service BorrowingService {
+  rpc ListBorrowings (ListBorrowingsRequest) returns (ListBorrowingsResponse);
+  rpc GetBorrowing   (GetBorrowingRequest)   returns (BorrowingRecord);
+  rpc BorrowBook     (BorrowBookRequest)     returns (BorrowingRecord);
+  rpc ReturnBook     (ReturnBookRequest)     returns (BorrowingRecord);
+  rpc ListOverdue    (PaginationParams)      returns (ListBorrowingsResponse);
+}

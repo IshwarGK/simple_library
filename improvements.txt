@@ -1,0 +1,19 @@
+Backend improvements -
+
+1. Refactor the API design to avoid side effects in GET endpoints and align with REST best practices.
+2. Improve the overall architecture by separating business logic, transport-layer concerns, and data access responsibilities.
+3. Add proper logging and error-handling mechanisms to improve observability and reliability.
+4. Revisit the configuration and database session handling to ensure safer defaults and better rollback support.
+5. Include the missing supporting files/documentation referenced in the project setup.
+
+
+
+Frontend improvements - 
+
+1. Consider trimming form inputs before validation, as whitespace-only values currently pass required checks.
+2. Action button remains enabled during the API call for the Return operation, which allows duplicate or multiple requests to be triggered.
+3. Error handling for all list views could be improved. Currently, failures are silently ignored; consider surfacing them to the user (e.g., toast/inline UI).
+4. Consider adding a clear empty state (e.g., “No records found”) when list views have no data to improve user feedback.
+5. Browser native window.alert() and window.confirm() are used for error handling and confirmations; consider replacing them with a consistent, reusable UI pattern (e.g., inline UI messages or toast/snackbar notifications for errors and custom dialog components for confirmations).
+6. API endpoint paths are hardcoded instead of being centralized in a shared configuration or constants file.
+7. Consider adding application-level error boundaries and implementing a reusable UI component (e.g., a DataTable) for list views.

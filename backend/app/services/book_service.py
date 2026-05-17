@@ -1,18 +1,21 @@
+import logging
 from typing import Optional
 
-from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.models.borrowing import BorrowStatus
 from app.models.book import Book
 from app.schemas.book import BookCreate, BookUpdate
+
+logger = logging.getLogger(__name__)
 
 
 def get_book(db: Session, book_id: int) -> Book:
     book = db.query(Book).filter(Book.id == book_id, Book.is_deleted == False).first()
     if not book:
-        raise HTTPException(status_code=404, detail="Book not found")
+        raise NotFoundError(f"Book {book_id} not found")
     return book
 
 
@@ -41,7 +44,7 @@ def create_book(db: Session, data: BookCreate) -> Book:
     if data.isbn:
         existing = db.query(Book).filter(Book.isbn == data.isbn, Book.is_deleted == False).first()
         if existing:
-            raise HTTPException(status_code=409, detail="A book with this ISBN already exists")
+            raise ConflictError("A book with this ISBN already exists")
 
     book = Book(
         title=data.title,
@@ -55,6 +58,7 @@ def create_book(db: Session, data: BookCreate) -> Book:
     db.add(book)
     db.commit()
     db.refresh(book)
+    logger.info("Created book id=%s title=%r", book.id, book.title)
     return book
 
 
@@ -64,14 +68,13 @@ def update_book(db: Session, book_id: int, data: BookUpdate) -> Book:
     if data.isbn and data.isbn != book.isbn:
         existing = db.query(Book).filter(Book.isbn == data.isbn, Book.is_deleted == False).first()
         if existing:
-            raise HTTPException(status_code=409, detail="A book with this ISBN already exists")
+            raise ConflictError("A book with this ISBN already exists")
 
     if data.total_copies is not None:
         currently_borrowed = book.total_copies - book.available_copies
         if data.total_copies < currently_borrowed:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Cannot set total_copies below {currently_borrowed} — that many copies are currently borrowed",
+            raise BusinessRuleError(
+                f"Cannot set total_copies below {currently_borrowed} — that many copies are currently borrowed"
             )
         diff = data.total_copies - book.total_copies
         book.available_copies = book.available_copies + diff
@@ -83,6 +86,7 @@ def update_book(db: Session, book_id: int, data: BookUpdate) -> Book:
 
     db.commit()
     db.refresh(book)
+    logger.info("Updated book id=%s", book_id)
     return book
 
 
@@ -91,10 +95,8 @@ def delete_book(db: Session, book_id: int) -> None:
 
     active_borrows = any(b.status in (BorrowStatus.active, BorrowStatus.overdue) for b in book.borrowings)
     if active_borrows:
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot delete book — it has active borrowings",
-        )
+        raise BusinessRuleError("Cannot delete book — it has active borrowings")
 
     book.is_deleted = True
     db.commit()
+    logger.info("Soft-deleted book id=%s", book_id)

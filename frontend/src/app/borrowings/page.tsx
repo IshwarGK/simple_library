@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { borrowBook, getBorrowings, returnBook, type BorrowingRecord } from "@/lib/api";
 import BorrowModal from "@/components/modals/BorrowModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import ToastContainer from "@/components/Toast";
+import DataTable, { type Column } from "@/components/DataTable";
+import { useToast } from "@/hooks/useToast";
 
 type StatusFilter = "all" | "active" | "returned" | "overdue";
 
@@ -24,8 +28,11 @@ export default function BorrowingsPage() {
   const [skip, setSkip] = useState(0);
   const limit = 20;
   const [showModal, setShowModal] = useState(false);
+  const [confirmReturnId, setConfirmReturnId] = useState<number | null>(null);
+  const [returningId, setReturningId] = useState<number | null>(null);
+  const { toasts, addToast, dismiss } = useToast();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["borrowings", skip, statusFilter],
     queryFn: () =>
       getBorrowings({
@@ -36,13 +43,68 @@ export default function BorrowingsPage() {
   });
 
   const returnMutation = useMutation({
-    mutationFn: returnBook,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["borrowings"] }),
-    onError: (e: any) => alert(e.response?.data?.detail ?? "Return failed"),
+    mutationFn: (id: number) => {
+      setReturningId(id);
+      return returnBook(id);
+    },
+    onSuccess: () => {
+      setReturningId(null);
+      qc.invalidateQueries({ queryKey: ["borrowings"] });
+      addToast("Book returned.", "success");
+    },
+    onError: (e: any) => {
+      setReturningId(null);
+      addToast(e.response?.data?.detail ?? "Return failed", "error");
+    },
   });
+
+  const columns: Column<BorrowingRecord>[] = [
+    { header: "ID", render: (r) => r.id },
+    { header: "Book", render: (r) => <span className="font-medium">{r.book.title}</span> },
+    { header: "Member", render: (r) => r.member.name },
+    { header: "Borrowed", render: (r) => new Date(r.borrowed_at).toLocaleDateString() },
+    {
+      header: "Due Date",
+      render: (r) => {
+        const dueSoon = r.status === "active" && isDueSoon(r.due_date);
+        const overdue = r.status === "overdue";
+        return (
+          <span className={`font-medium ${overdue ? "text-red-600" : dueSoon ? "text-orange-500" : ""}`}>
+            {r.due_date}
+            {dueSoon && <span className="ml-1 text-xs">(soon)</span>}
+          </span>
+        );
+      },
+    },
+    { header: "Returned", render: (r) => r.returned_at ? new Date(r.returned_at).toLocaleDateString() : "—" },
+    {
+      header: "Status",
+      render: (r) => (
+        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_BADGE[r.status]}`}>
+          {r.status}
+        </span>
+      ),
+    },
+    { header: "Fine", render: (r) => parseFloat(r.fine_amount) > 0 ? `$${r.fine_amount}` : "—" },
+    {
+      header: "Actions",
+      render: (r) =>
+        r.status !== "returned" ? (
+          <button
+            onClick={() => setConfirmReturnId(r.id)}
+            disabled={returningId === r.id}
+            className="text-sky-600 hover:underline disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {returningId === r.id ? "Returning…" : "Return"}
+          </button>
+        ) : null,
+    },
+  ];
 
   return (
     <div>
+      <ToastContainer toasts={toasts} dismiss={dismiss} />
+
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-800">Borrowings</h1>
         <button
@@ -67,54 +129,18 @@ export default function BorrowingsPage() {
 
       {isLoading ? (
         <p className="text-gray-500">Loading…</p>
+      ) : isError ? (
+        <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+          Failed to load borrowings. Please try refreshing the page.
+        </p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl shadow">
-            <table className="min-w-full bg-white text-sm">
-              <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
-                <tr>
-                  {["ID", "Book", "Member", "Borrowed", "Due Date", "Returned", "Status", "Fine", "Actions"].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data?.items.map((r) => {
-                  const dueSoon = r.status === "active" && isDueSoon(r.due_date);
-                  const overdue = r.status === "overdue";
-                  return (
-                    <tr key={r.id} className="border-t hover:bg-gray-50">
-                      <td className="px-4 py-3">{r.id}</td>
-                      <td className="px-4 py-3 font-medium">{r.book.title}</td>
-                      <td className="px-4 py-3">{r.member.name}</td>
-                      <td className="px-4 py-3">{new Date(r.borrowed_at).toLocaleDateString()}</td>
-                      <td className={`px-4 py-3 font-medium ${overdue ? "text-red-600" : dueSoon ? "text-orange-500" : ""}`}>
-                        {r.due_date}
-                        {dueSoon && <span className="ml-1 text-xs">(soon)</span>}
-                      </td>
-                      <td className="px-4 py-3">{r.returned_at ? new Date(r.returned_at).toLocaleDateString() : "—"}</td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_BADGE[r.status]}`}>
-                          {r.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">{parseFloat(r.fine_amount) > 0 ? `$${r.fine_amount}` : "—"}</td>
-                      <td className="px-4 py-3">
-                        {r.status !== "returned" && (
-                          <button
-                            onClick={() => { if (confirm("Mark as returned?")) returnMutation.mutate(r.id); }}
-                            className="text-sky-600 hover:underline"
-                          >
-                            Return
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={columns}
+            rows={data?.items ?? []}
+            keyFn={(r) => r.id}
+            emptyMessage="No borrowing records found."
+          />
 
           <div className="flex items-center gap-4 mt-4 text-sm text-gray-600">
             <button disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - limit))} className="disabled:opacity-40">
@@ -132,14 +158,35 @@ export default function BorrowingsPage() {
         </>
       )}
 
+      {confirmReturnId !== null && (
+        <ConfirmDialog
+          message="Mark this book as returned?"
+          confirmLabel="Return"
+          onConfirm={() => {
+            returnMutation.mutate(confirmReturnId);
+            setConfirmReturnId(null);
+          }}
+          onCancel={() => setConfirmReturnId(null)}
+        />
+      )}
+
       {showModal && (
         <BorrowModal
           onClose={() => setShowModal(false)}
           onSave={async (payload) => {
-            await borrowBook(payload);
-            qc.invalidateQueries({ queryKey: ["borrowings"] });
-            qc.invalidateQueries({ queryKey: ["books"] });
-            setShowModal(false);
+            try {
+              await borrowBook(payload);
+              qc.invalidateQueries({ queryKey: ["borrowings"] });
+              qc.invalidateQueries({ queryKey: ["books"] });
+              setShowModal(false);
+              addToast("Book borrowed successfully.", "success");
+            } catch (e: any) {
+              const detail = e.response?.data?.detail;
+              const msg = Array.isArray(detail)
+                ? detail.map((d: any) => d.msg).join(", ")
+                : (detail ?? e.message ?? "Borrow failed");
+              addToast(msg, "error");
+            }
           }}
         />
       )}

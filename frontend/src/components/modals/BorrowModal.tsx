@@ -29,16 +29,7 @@ export default function BorrowModal({ onClose, onSave }: Props) {
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   async function onSubmit(values: FormValues) {
-    try {
-      await onSave(values);
-    } catch (e: any) {
-      const detail = e.response?.data?.detail;
-      if (Array.isArray(detail)) {
-        alert(detail.map((d: any) => d.msg).join("\n"));
-      } else {
-        alert(detail ?? e.message ?? "Borrow failed");
-      }
-    }
+    await onSave(values);
   }
 
   const availableBooks = books?.items.filter((b) => b.available_copies > 0) ?? [];

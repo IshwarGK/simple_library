@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import "./globals.css";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
@@ -18,7 +19,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/members" className="hover:underline">Members</Link>
             <Link href="/borrowings" className="hover:underline">Borrowings</Link>
           </nav>
-          <main className="max-w-6xl mx-auto px-4 py-8">{children}</main>
+          <main className="max-w-6xl mx-auto px-4 py-8">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
         </QueryClientProvider>
       </body>
     </html>

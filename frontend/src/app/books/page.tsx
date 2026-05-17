@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createBook, deleteBook, getBooks, updateBook, type Book } from "@/lib/api";
 import BookModal from "@/components/modals/BookModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import ToastContainer from "@/components/Toast";
+import DataTable, { type Column } from "@/components/DataTable";
+import { useToast } from "@/hooks/useToast";
 
 export default function BooksPage() {
   const qc = useQueryClient();
@@ -12,33 +16,64 @@ export default function BooksPage() {
   const limit = 20;
   const [editTarget, setEditTarget] = useState<Book | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const { toasts, addToast, dismiss } = useToast();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["books", skip, search],
     queryFn: () => getBooks({ skip, limit, search: search || undefined }),
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteBook,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["books"] }),
-    onError: (e: any) => alert(e.response?.data?.detail ?? "Delete failed"),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["books"] });
+      addToast("Book deleted.", "success");
+    },
+    onError: (e: any) => addToast(e.response?.data?.detail ?? "Delete failed", "error"),
   });
 
-  function openCreate() {
-    setEditTarget(null);
-    setShowModal(true);
-  }
-
-  function openEdit(book: Book) {
-    setEditTarget(book);
-    setShowModal(true);
-  }
+  const columns: Column<Book>[] = [
+    { header: "ID", render: (b) => b.id },
+    { header: "Title", render: (b) => <span className="font-medium">{b.title}</span> },
+    { header: "Author", render: (b) => b.author },
+    { header: "ISBN", render: (b) => b.isbn ?? "—" },
+    { header: "Genre", render: (b) => b.genre ?? "—" },
+    { header: "Year", render: (b) => b.published_year ?? "—" },
+    { header: "Copies", render: (b) => b.total_copies },
+    {
+      header: "Available",
+      render: (b) => (
+        <span className={b.available_copies === 0 ? "text-red-600 font-semibold" : "text-green-700"}>
+          {b.available_copies}
+        </span>
+      ),
+    },
+    {
+      header: "Actions",
+      render: (b) => (
+        <span className="space-x-2">
+          <button onClick={() => { setEditTarget(b); setShowModal(true); }} className="text-indigo-600 hover:underline">
+            Edit
+          </button>
+          <button onClick={() => setConfirmDeleteId(b.id)} className="text-red-500 hover:underline">
+            Delete
+          </button>
+        </span>
+      ),
+    },
+  ];
 
   return (
     <div>
+      <ToastContainer toasts={toasts} dismiss={dismiss} />
+
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-bold text-gray-800">Books</h1>
-        <button onClick={openCreate} className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">
+        <button
+          onClick={() => { setEditTarget(null); setShowModal(true); }}
+          className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700"
+        >
           + Add Book
         </button>
       </div>
@@ -52,46 +87,18 @@ export default function BooksPage() {
 
       {isLoading ? (
         <p className="text-gray-500">Loading…</p>
+      ) : isError ? (
+        <p className="text-red-600 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+          Failed to load books. Please try refreshing the page.
+        </p>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl shadow">
-            <table className="min-w-full bg-white text-sm">
-              <thead className="bg-gray-100 text-gray-600 uppercase text-xs">
-                <tr>
-                  {["ID", "Title", "Author", "ISBN", "Genre", "Year", "Copies", "Available", "Actions"].map((h) => (
-                    <th key={h} className="px-4 py-3 text-left">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data?.items.map((b) => (
-                  <tr key={b.id} className="border-t hover:bg-gray-50">
-                    <td className="px-4 py-3">{b.id}</td>
-                    <td className="px-4 py-3 font-medium">{b.title}</td>
-                    <td className="px-4 py-3">{b.author}</td>
-                    <td className="px-4 py-3">{b.isbn ?? "—"}</td>
-                    <td className="px-4 py-3">{b.genre ?? "—"}</td>
-                    <td className="px-4 py-3">{b.published_year ?? "—"}</td>
-                    <td className="px-4 py-3">{b.total_copies}</td>
-                    <td className="px-4 py-3">
-                      <span className={b.available_copies === 0 ? "text-red-600 font-semibold" : "text-green-700"}>
-                        {b.available_copies}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 space-x-2">
-                      <button onClick={() => openEdit(b)} className="text-indigo-600 hover:underline">Edit</button>
-                      <button
-                        onClick={() => { if (confirm("Delete this book?")) deleteMutation.mutate(b.id); }}
-                        className="text-red-500 hover:underline"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={columns}
+            rows={data?.items ?? []}
+            keyFn={(b) => b.id}
+            emptyMessage="No books found."
+          />
 
           <div className="flex items-center gap-4 mt-4 text-sm text-gray-600">
             <button disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - limit))} className="disabled:opacity-40">
@@ -109,18 +116,40 @@ export default function BooksPage() {
         </>
       )}
 
+      {confirmDeleteId !== null && (
+        <ConfirmDialog
+          message="Delete this book? This action cannot be undone."
+          confirmLabel="Delete"
+          onConfirm={() => {
+            deleteMutation.mutate(confirmDeleteId);
+            setConfirmDeleteId(null);
+          }}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
+
       {showModal && (
         <BookModal
           initial={editTarget}
           onClose={() => setShowModal(false)}
           onSave={async (payload) => {
-            if (editTarget) {
-              await updateBook(editTarget.id, payload);
-            } else {
-              await createBook(payload as any);
+            try {
+              if (editTarget) {
+                await updateBook(editTarget.id, payload);
+                addToast("Book updated.", "success");
+              } else {
+                await createBook(payload as any);
+                addToast("Book created.", "success");
+              }
+              qc.invalidateQueries({ queryKey: ["books"] });
+              setShowModal(false);
+            } catch (e: any) {
+              const detail = e.response?.data?.detail;
+              const msg = Array.isArray(detail)
+                ? detail.map((d: any) => d.msg).join(", ")
+                : (detail ?? e.message ?? "Save failed");
+              addToast(msg, "error");
             }
-            qc.invalidateQueries({ queryKey: ["books"] });
-            setShowModal(false);
           }}
         />
       )}

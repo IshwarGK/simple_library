@@ -6,10 +6,10 @@ import { z } from "zod";
 import type { Member } from "@/lib/api";
 
 const schema = z.object({
-  name: z.string().min(1, "Required"),
-  email: z.string().email("Invalid email"),
-  phone: z.string().optional(),
-  address: z.string().optional(),
+  name: z.string().trim().min(1, "Required"),
+  email: z.string().trim().email("Invalid email"),
+  phone: z.string().trim().optional(),
+  address: z.string().trim().optional(),
   is_active: z.boolean().optional(),
 });
 
@@ -34,16 +34,7 @@ export default function MemberModal({ initial, onClose, onSave }: Props) {
   });
 
   async function onSubmit(values: FormValues) {
-    try {
-      await onSave(values as any);
-    } catch (e: any) {
-      const detail = e.response?.data?.detail;
-      if (Array.isArray(detail)) {
-        alert(detail.map((d: any) => d.msg).join("\n"));
-      } else {
-        alert(detail ?? e.message ?? "Save failed");
-      }
-    }
+    await onSave(values as any);
   }
 
   return (

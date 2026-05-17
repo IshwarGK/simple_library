@@ -6,10 +6,10 @@ import { z } from "zod";
 import type { Book } from "@/lib/api";
 
 const schema = z.object({
-  title: z.string().min(1, "Required"),
-  author: z.string().min(1, "Required"),
-  isbn: z.string().optional(),
-  genre: z.string().optional(),
+  title: z.string().trim().min(1, "Required"),
+  author: z.string().trim().min(1, "Required"),
+  isbn: z.string().trim().optional(),
+  genre: z.string().trim().optional(),
   published_year: z.coerce.number().int().min(1000).max(new Date().getFullYear()).optional().or(z.literal("")),
   total_copies: z.coerce.number().int().min(1, "At least 1 copy"),
 });
@@ -42,21 +42,12 @@ export default function BookModal({ initial, onClose, onSave }: Props) {
   });
 
   async function onSubmit(values: FormValues) {
-    try {
-      await onSave({
-        ...values,
-        isbn: values.isbn || undefined,
-        genre: values.genre || undefined,
-        published_year: values.published_year ? Number(values.published_year) : undefined,
-      } as any);
-    } catch (e: any) {
-      const detail = e.response?.data?.detail;
-      if (Array.isArray(detail)) {
-        alert(detail.map((d: any) => d.msg).join("\n"));
-      } else {
-        alert(detail ?? e.message ?? "Save failed");
-      }
-    }
+    await onSave({
+      ...values,
+      isbn: values.isbn || undefined,
+      genre: values.genre || undefined,
+      published_year: values.published_year ? Number(values.published_year) : undefined,
+    } as any);
   }
 
   return (
